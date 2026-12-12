@@ -213,6 +213,22 @@ void RemoveDirIfEmpty(const fs::path& p) {
     }
 }
 
+std::vector<fs::path> ChildDirsCI(const fs::path& parent, const std::string& name) {
+    std::vector<fs::path> hits;
+    std::error_code ec;
+    if (!fs::is_directory(parent, ec) || ec) return hits;
+    const std::string wanted = ToLower(name);
+    for (fs::directory_iterator it(parent, ec), end; it != end; it.increment(ec)) {
+        std::error_code de;
+        if (!it->is_directory(de) || de) continue;
+        if (ToLower(PathToUtf8(it->path().filename())) == wanted) {
+            hits.push_back(it->path());
+        }
+    }
+    std::sort(hits.begin(), hits.end());
+    return hits;
+}
+
 std::string DetectNewline(const std::string& text) {
     return text.find("\r\n") != std::string::npos ? "\r\n" : "\n";
 }

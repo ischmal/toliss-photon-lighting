@@ -165,27 +165,33 @@ std::vector<fs::path> InteriorLiveryOverrides(const fs::path& aircraftDir) {
             fsutil::PathToUtf8(fsutil::PathFromUtf8(n).stem())));
     }
     std::vector<fs::path> hits;
-    const fs::path liveries = aircraftDir / "liveries";
-    std::error_code ec;
-    if (!fs::is_directory(liveries, ec) || ec) return hits;
 
+    // Livery folders are user content and often ship `Objects/` instead of
+    // `objects/`. On a case-sensitive filesystem both spellings can also exist side
+    // by side, so there may be several containers. A `Liveries/` symlinked onto
+    // `liveries/` lists its files twice; the caller's `fs::relative` resolves both
+    // to the same path and `liveriesPatched` drops the second.
     std::vector<fs::path> liveryDirs;
-    for (fs::directory_iterator it(liveries, ec), end; it != end; it.increment(ec)) {
-        if (ec) break;
-        std::error_code de;
-        if (it->is_directory(de) && !de) liveryDirs.push_back(it->path());
+    for (const fs::path& container : fsutil::ChildDirsCI(aircraftDir, "liveries")) {
+        std::error_code ce;
+        for (fs::directory_iterator it(container, ce), end; it != end;
+             it.increment(ce)) {
+            if (ce) break;
+            std::error_code de;
+            if (it->is_directory(de) && !de) liveryDirs.push_back(it->path());
+        }
     }
     std::sort(liveryDirs.begin(), liveryDirs.end());
 
     for (const fs::path& livery : liveryDirs) {
-        const fs::path objs = livery / "objects";
-        std::error_code oe;
-        if (!fs::is_directory(objs, oe) || oe) continue;
         std::vector<fs::path> files;
-        for (fs::directory_iterator f(objs, oe), fend; f != fend; f.increment(oe)) {
-            if (oe) break;
-            std::error_code fe;
-            if (f->is_regular_file(fe) && !fe) files.push_back(f->path());
+        for (const fs::path& objs : fsutil::ChildDirsCI(livery, "objects")) {
+            std::error_code oe;
+            for (fs::directory_iterator f(objs, oe), fend; f != fend; f.increment(oe)) {
+                if (oe) break;
+                std::error_code fe;
+                if (f->is_regular_file(fe) && !fe) files.push_back(f->path());
+            }
         }
         std::sort(files.begin(), files.end());
         for (const fs::path& f : files) {

@@ -86,6 +86,11 @@ std::vector<FileEntry> ListFilesRecursive(const fs::path& root);
 // Remove a directory only if it is now empty. Never an error if it is not.
 void RemoveDirIfEmpty(const fs::path& p);
 
+// Child directories of `parent` whose name matches `name` case-insensitively,
+// sorted. More than one only on a case-sensitive filesystem. Best effort: an
+// unreadable `parent` yields an empty or partial list.
+std::vector<fs::path> ChildDirsCI(const fs::path& parent, const std::string& name);
+
 // ─── text helpers used by the marker and the patchers ────────────────────────
 // The newline flavor a text blob already uses, so a rewrite preserves it.
 std::string DetectNewline(const std::string& text);

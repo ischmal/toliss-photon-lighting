@@ -1640,6 +1640,75 @@ TEST("detect: an aircraft under a hangar named outside ASCII is found and descri
     CHECK_EQ(found[0].path, U8(dir));
 }
 
+TEST("interior: livery overrides in Objects/ and Liveries/ are found and restored") {
+    TempDir tmp;
+    FakePayload pay(tmp / "payload");
+    FakeAircraft fa(tmp.path());
+    Write(fa.folder() / "ToLissA320.acf", StockAcf());
+    const fs::path capObjects =
+        fa.folder() / "liveries" / "Airline A" / "Objects" / "chairs_LIT.dds";
+    const fs::path capLiveries =
+        fa.folder() / "Liveries" / "Airline B" / "objects" / "chairs_LIT.png";
+    Write(capObjects, "OVERRIDE A");
+    Write(capLiveries, "OVERRIDE B");
+
+    actions::Options o = fa.Opts("stock");
+    o.interior = true;
+    actions::Install(o, gLog);
+    CHECK(!Exists(capObjects));
+    CHECK(!Exists(capLiveries));
+
+    actions::Uninstall(o, gLog);
+    CHECK_EQ(Read(capObjects), std::string("OVERRIDE A"));
+    CHECK_EQ(Read(capLiveries), std::string("OVERRIDE B"));
+}
+
+TEST("interior: objects/ next to Objects/ with the same file keeps both backups") {
+    TempDir tmp;
+    FakePayload pay(tmp / "payload");
+    FakeAircraft fa(tmp.path());
+    Write(fa.folder() / "ToLissA320.acf", StockAcf());
+    const fs::path livery = fa.folder() / "liveries" / "Some Airline";
+    const fs::path lower = livery / "objects" / "chairs_LIT.dds";
+    const fs::path upper = livery / "Objects" / "chairs_LIT.dds";
+    Write(lower, "LOWER");
+    if (Exists(upper)) return;   // case-insensitive filesystem: one and the same file
+    Write(upper, "UPPER");
+
+    actions::Options o = fa.Opts("stock");
+    o.interior = true;
+    actions::Install(o, gLog);
+    CHECK(!Exists(lower));
+    CHECK(!Exists(upper));
+
+    actions::Uninstall(o, gLog);
+    CHECK_EQ(Read(lower), std::string("LOWER"));
+    CHECK_EQ(Read(upper), std::string("UPPER"));
+}
+
+TEST("interior: a Liveries/ symlink onto liveries/ does not process a file twice") {
+    TempDir tmp;
+    FakePayload pay(tmp / "payload");
+    FakeAircraft fa(tmp.path());
+    Write(fa.folder() / "ToLissA320.acf", StockAcf());
+    const fs::path liveryTex =
+        fa.folder() / "liveries" / "Some Airline" / "objects" / "chairs_LIT.dds";
+    Write(liveryTex, "LIVERY OVERRIDE");
+    std::error_code se;
+    fs::create_directory_symlink(fa.folder() / "liveries", fa.folder() / "Liveries", se);
+    if (se) return;   // no symlink privilege, or a case-insensitive filesystem
+
+    actions::Options o = fa.Opts("stock");
+    o.interior = true;
+    actions::Install(o, gLog);
+    CHECK(!Exists(liveryTex));
+    CHECK_EQ(manifest::Read(U8(fa.objects())).interior.liveriesPatched.size(),
+             std::size_t{1});
+
+    actions::Uninstall(o, gLog);
+    CHECK_EQ(Read(liveryTex), std::string("LIVERY OVERRIDE"));
+}
+
 TEST("interior: an airframe without it is refused, not silently skipped") {
     TempDir tmp;
     FakePayload pay(tmp / "payload");
