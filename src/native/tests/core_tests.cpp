@@ -223,6 +223,21 @@ TEST("fsutil: GlobMatch handles the airframe folder patterns") {
     CHECK(!fsutil::GlobMatch("a?c", "ac"));
 }
 
+TEST("fsutil: ChildDirsCI finds every spelling of a child directory") {
+    TempDir tmp;
+    std::error_code ec;
+    fs::create_directories(tmp.path() / "objects", ec);
+    // Asked of the filesystem, not #ifdef: APFS can be formatted either way.
+    const bool caseInsensitiveFs = fs::exists(tmp.path() / "Objects", ec);
+    fs::create_directories(tmp.path() / "Objects", ec);
+    fs::create_directories(tmp.path() / "unrelated", ec);
+
+    const std::vector<fs::path> hits = fsutil::ChildDirsCI(tmp.path(), "objects");
+    CHECK_EQ(hits.size(), caseInsensitiveFs ? std::size_t{1} : std::size_t{2});
+    CHECK(fsutil::ChildDirsCI(tmp.path(), "missing").empty());
+    CHECK(fsutil::ChildDirsCI(tmp.path() / "no-such-parent", "objects").empty());
+}
+
 TEST("fsutil: UTF-8 paths survive a round trip") {
     // ⚠ An aircraft folder named by a user in any language has to survive the
     // scan, the manifest and the TUI table. On Windows that means the wide API,
